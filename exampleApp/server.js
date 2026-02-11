@@ -10,7 +10,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const app = express();
-const PORT = 3001;
+const PORT = process.env.PORT || 3001;
 
 // Middleware
 app.use(cors());
@@ -242,7 +242,22 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`\n🚀 RuntimeUI Backend Server running on http://localhost:${PORT}`);
   console.log(`📡 API endpoint: http://localhost:${PORT}/api/generate\n`);
+});
+
+// Handle server errors
+server.on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`\n❌ Error: Port ${PORT} is already in use!`);
+    console.error('\n💡 Solutions:');
+    console.error(`   1. Kill the process: lsof -ti:${PORT} | xargs kill -9`);
+    console.error(`   2. Use a different port: PORT=3002 npm run server`);
+    console.error(`   3. Check if server is already running in another terminal\n`);
+    process.exit(1);
+  } else {
+    console.error('\n❌ Server error:', error);
+    process.exit(1);
+  }
 });
