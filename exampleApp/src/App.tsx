@@ -136,10 +136,51 @@ export class App extends React.Component<{}, AppState> {
         throw new Error(`Backend API error: ${response.status}`);
       }
 
-      const { code: generatedCode, aiProvider, requestType } = await response.json();
+      const { code: generatedCode, aiProvider, requestType, removeCount } = await response.json();
       console.log(`📝 Generated Code (via ${aiProvider}, type: ${requestType}):`, generatedCode);
 
-      // Step 2: Validate using browser-compatible validator
+      // Handle component removal
+      if (requestType === 'remove_component') {
+        const componentsToRemove = this.state.dynamicComponents;
+        const componentIds = Array.from(componentsToRemove.keys());
+
+        if (componentIds.length === 0) {
+          return {
+            success: false,
+            message: 'No components to remove',
+            errors: [],
+          };
+        }
+
+        let removedCount = 0;
+
+        if (removeCount === 'all') {
+          // Remove all components
+          this.setState({ dynamicComponents: new Map() });
+          removedCount = componentIds.length;
+          console.log(`🗑️ Removed all ${removedCount} dynamic components`);
+        } else {
+          // Remove specific number of components (most recent first)
+          const newComponents = new Map(componentsToRemove);
+          const toRemove = componentIds.slice(-removeCount); // Remove last N components
+
+          toRemove.forEach(id => {
+            newComponents.delete(id);
+            removedCount++;
+          });
+
+          this.setState({ dynamicComponents: newComponents });
+          console.log(`🗑️ Removed ${removedCount} dynamic component(s)`);
+        }
+
+        return {
+          success: true,
+          message: `Removed ${removedCount} component(s) successfully!`,
+          warnings: [],
+        };
+      }
+
+      // Step 2: Validate using browser-compatible validator (only for code generation requests)
       const validation = this.validator.validate(generatedCode, this.constraints);
 
       console.log('✓ Validation Result:', validation);

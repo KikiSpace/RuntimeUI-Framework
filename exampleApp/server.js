@@ -17,10 +17,18 @@ app.use(cors());
 app.use(express.json());
 
 /**
- * Detect if the request is for grid modification or a new component
+ * Detect if the request is for grid modification, new component, or component removal
  */
 function detectRequestType(query) {
   const lowerQuery = query.toLowerCase();
+
+  // Component removal keywords
+  const removalKeywords = ['remove', 'delete', 'clear', 'dismiss', 'hide', 'get rid of'];
+  const isRemoval = removalKeywords.some(keyword => lowerQuery.includes(keyword));
+
+  if (isRemoval) {
+    return 'remove_component';
+  }
 
   // Grid modification keywords
   const gridKeywords = ['column', 'grid', 'layout', 'row', 'compact', 'spacing', 'gap'];
@@ -412,6 +420,25 @@ app.post('/api/generate', async (req, res) => {
     // Detect request type
     const requestType = detectRequestType(query);
     console.log(`📋 Request type: ${requestType}`);
+
+    // Handle component removal - no need for AI code generation
+    if (requestType === 'remove_component') {
+      console.log('🗑️ Component removal request detected');
+
+      // Parse how many or which components to remove
+      let removeCount = 'all'; // Default: remove all
+      const numberMatch = query.match(/\b(\d+)\b/);
+      if (numberMatch) {
+        removeCount = parseInt(numberMatch[1]);
+      }
+
+      return res.json({
+        code: '', // No code needed for removal
+        aiProvider: 'system',
+        requestType: 'remove_component',
+        removeCount: removeCount,
+      });
+    }
 
     let generatedCode;
     let aiProvider = 'mock';
