@@ -1,0 +1,218 @@
+/**
+ * Main App Component
+ * Integrates YouTube Search with RuntimeUI Framework
+ */
+
+import React from 'react';
+import { RuntimeEngine } from 'runtime-ui-framework';
+import { Header } from './components/Header';
+import { SearchBar } from './components/SearchBar';
+import { VideoGrid } from './components/VideoGrid';
+import { AIConversation } from './components/AIConversation';
+import { searchYouTube, getTrendingVideos } from './services/youtube';
+import { generateUIModification } from './services/ai';
+import type { YouTubeVideo, UIModificationResult } from './types';
+
+interface AppState {
+  videos: YouTubeVideo[];
+  isLoading: boolean;
+  hasSearched: boolean;
+  currentQuery: string;
+}
+
+export class App extends React.Component<{}, AppState> {
+  private runtimeEngine: RuntimeEngine;
+
+  constructor(props: {}) {
+    super(props);
+
+    // Initialize RuntimeUI Engine with constraints
+    this.runtimeEngine = new RuntimeEngine({
+      maxTokens: 4000,
+      maxComponents: 5,
+      maxLinesPerComponent: 300,
+      allowedLibraries: ['react', 'react-dom'],
+      forbiddenPatterns: [
+        /eval\(/,
+        /Function\(/,
+        /dangerouslySetInnerHTML/,
+        /localStorage/,
+        /sessionStorage/,
+      ],
+    });
+
+    this.state = {
+      videos: [],
+      isLoading: false,
+      hasSearched: false,
+      currentQuery: '',
+    };
+  }
+
+  async componentDidMount() {
+    // Load trending videos on mount
+    this.loadTrendingVideos();
+  }
+
+  loadTrendingVideos = async () => {
+    this.setState({ isLoading: true });
+    try {
+      const result = await getTrendingVideos();
+      this.setState({
+        videos: result.videos,
+        isLoading: false,
+        hasSearched: false,
+      });
+    } catch (error) {
+      console.error('Error loading trending videos:', error);
+      this.setState({ isLoading: false });
+    }
+  };
+
+  handleSearch = async (query: string) => {
+    this.setState({ isLoading: true, currentQuery: query });
+
+    try {
+      const result = await searchYouTube(query);
+      this.setState({
+        videos: result.videos,
+        isLoading: false,
+        hasSearched: true,
+      });
+    } catch (error) {
+      console.error('Search error:', error);
+      this.setState({ isLoading: false });
+    }
+  };
+
+  handleAIModification = async (userQuery: string): Promise<UIModificationResult> => {
+    console.log('🤖 AI Modification Request:', userQuery);
+
+    try {
+      // Step 1: Generate code using AI
+      const generatedCode = await generateUIModification(userQuery);
+      console.log('📝 Generated Code:', generatedCode);
+
+      // Step 2: Validate through RuntimeEngine
+      const validationResult = await this.runtimeEngine.processModification({
+        userQuery,
+        generatedCode,
+      });
+
+      console.log('✓ Validation Result:', validationResult);
+
+      if (validationResult.success) {
+        return {
+          success: true,
+          message: `UI updated successfully! ${validationResult.validation.warnings.length > 0 ? '\n\nNote: Some warnings were detected.' : ''}`,
+          warnings: validationResult.validation.warnings,
+        };
+      } else {
+        return {
+          success: false,
+          message: 'Cannot apply this modification',
+          errors: validationResult.validation.errors,
+          warnings: validationResult.validation.warnings,
+        };
+      }
+    } catch (error) {
+      console.error('AI Modification Error:', error);
+      return {
+        success: false,
+        message: 'Error processing modification',
+        errors: [error instanceof Error ? error.message : 'Unknown error'],
+      };
+    }
+  };
+
+  render() {
+    const { videos, isLoading, hasSearched, currentQuery } = this.state;
+
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+
+        <main className="container mx-auto px-6 py-8">
+          {/* Search Section */}
+          <div className="mb-8">
+            <SearchBar onSearch={this.handleSearch} isLoading={isLoading} />
+
+            {/* Search Status */}
+            <div className="text-center mt-4">
+              {isLoading ? (
+                <p className="text-gray-600">Searching...</p>
+              ) : hasSearched ? (
+                <p className="text-gray-600">
+                  Found {videos.length} results for "{currentQuery}"
+                </p>
+              ) : (
+                <p className="text-gray-600">Showing trending videos</p>
+              )}
+            </div>
+          </div>
+
+          {/* Video Grid */}
+          <VideoGrid videos={videos} />
+
+          {/* Info Box */}
+          <div className="mt-12 bg-gradient-to-r from-purple-50 to-blue-50 border-2 border-purple-200 rounded-lg p-6">
+            <h2 className="text-xl font-bold text-gray-900 mb-3 flex items-center gap-2">
+              <svg
+                className="w-6 h-6 text-purple-600"
+                fill="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z" />
+              </svg>
+              RuntimeUI Framework Demo
+            </h2>
+            <p className="text-gray-700 mb-4">
+              This app demonstrates the RuntimeUI framework. Click the "Customize UI
+              with AI" button in the bottom-right corner to personalize the interface!
+            </p>
+
+            <div className="grid md:grid-cols-3 gap-4 text-sm">
+              <div className="bg-white p-3 rounded border border-green-200">
+                <div className="font-semibold text-green-800 mb-1">
+                  ✨ AI-Modifiable
+                </div>
+                <div className="text-gray-600">
+                  VideoCard, VideoGrid - Fully customizable
+                </div>
+              </div>
+
+              <div className="bg-white p-3 rounded border border-yellow-200">
+                <div className="font-semibold text-yellow-800 mb-1">
+                  🛡️ Protected
+                </div>
+                <div className="text-gray-600">
+                  Header, SearchBar - Style only
+                </div>
+              </div>
+
+              <div className="bg-white p-3 rounded border border-red-200">
+                <div className="font-semibold text-red-800 mb-1">🔒 Locked</div>
+                <div className="text-gray-600">
+                  API calls, Search logic - Cannot modify
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 text-sm text-gray-600">
+              <p className="font-semibold mb-2">Try these commands:</p>
+              <ul className="space-y-1">
+                <li>• "Show videos in 4 columns"</li>
+                <li>• "Make video cards bigger"</li>
+                <li>• "Use dark theme for cards"</li>
+                <li>• "Make the grid more compact"</li>
+              </ul>
+            </div>
+          </div>
+        </main>
+
+        {/* AI Conversation UI */}
+        <AIConversation onModificationRequest={this.handleAIModification} />
+      </div>
+    );
+  }
+}
