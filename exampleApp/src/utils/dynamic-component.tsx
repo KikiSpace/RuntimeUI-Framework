@@ -17,13 +17,33 @@ export interface DynamicComponentResult {
 export function executeComponentCode(code: string): DynamicComponentResult {
   try {
     // Remove code fences if present
-    const cleanCode = code
+    let cleanCode = code
       .replace(/```jsx\n?/g, '')
       .replace(/```javascript\n?/g, '')
+      .replace(/```tsx\n?/g, '')
       .replace(/```\n?/g, '')
       .trim();
 
     console.log('🔧 Executing component code...');
+
+    // Remove 'export' keywords - they don't work in Function constructor
+    cleanCode = cleanCode.replace(/export\s+(default\s+)?class/g, 'class');
+    cleanCode = cleanCode.replace(/export\s+(default\s+)?/g, '');
+
+    console.log('Cleaned code:', cleanCode.substring(0, 200) + '...');
+
+    // Extract component name from class definition
+    const classMatch = cleanCode.match(/class\s+(\w+)\s+extends/);
+    const componentName = classMatch ? classMatch[1] : null;
+
+    if (!componentName) {
+      return {
+        success: false,
+        error: 'Could not find component class name',
+      };
+    }
+
+    console.log('Found component:', componentName);
 
     // Create a safe execution context
     // We'll use Function constructor instead of eval for better scoping
@@ -35,14 +55,8 @@ export function executeComponentCode(code: string): DynamicComponentResult {
       `
       ${cleanCode}
 
-      // Return the component (handle both export default and export class)
-      if (typeof VideoGrid !== 'undefined') return VideoGrid;
-      if (typeof Timer !== 'undefined') return Timer;
-      if (typeof Counter !== 'undefined') return Counter;
-
-      // Fallback: look for any exported class
-      const exports = {};
-      return exports.default;
+      // Return the component by name
+      return ${componentName};
       `
     );
 
