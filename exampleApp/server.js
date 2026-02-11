@@ -45,30 +45,31 @@ async function generateWithClaude(userQuery) {
           messages: [
             {
               role: 'user',
-              content: `You are a React component code generator. Generate ONLY valid React class component code using Tailwind CSS classes.
+              content: `User wants: "${userQuery}"
 
-User request: ${userQuery}
+Generate ONLY this pattern - replace X with the number of columns the user requested:
 
-Requirements:
-- Return ONLY the component code, no explanations
-- Use React class component syntax
-- Use Tailwind CSS for styling (especially grid classes)
-- The main container MUST use grid layout: grid grid-cols-X
-- Keep it simple and focused on the grid container
-- Make sure it's syntactically correct
+<div className="grid grid-cols-1 md:grid-cols-X lg:grid-cols-X gap-6">
 
-Example format:
+CRITICAL:
+- If user says "2 columns" → use grid-cols-2 for BOTH md: and lg:
+- If user says "3 columns" → use grid-cols-3 for BOTH md: and lg:
+- If user says "4 columns" → use grid-cols-4 for BOTH md: and lg:
+
+Return the COMPLETE VideoGrid class component:
 export class VideoGrid extends React.Component {
   render() {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-X lg:grid-cols-X gap-6">
         {this.props.videos.map((video) => (
           <VideoCard key={video.id} video={video} />
         ))}
       </div>
     );
   }
-}`,
+}
+
+Replace X with the correct number!`,
             },
           ],
         }),
@@ -136,12 +137,18 @@ async function generateWithOpenAI(userQuery) {
             },
             {
               role: 'user',
-              content: `Generate React VideoGrid component for: ${userQuery}
+              content: `User wants: "${userQuery}"
 
-IMPORTANT: The main container must use Tailwind grid classes like:
-<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+Generate ONLY this pattern - replace X with the number of columns the user requested:
 
-Keep it simple and focused on the grid layout. Use class component syntax.`,
+<div className="grid grid-cols-1 md:grid-cols-X lg:grid-cols-X gap-6">
+
+CRITICAL:
+- If user says "2 columns" → use grid-cols-2 for BOTH md: and lg:
+- If user says "3 columns" → use grid-cols-3 for BOTH md: and lg:
+- If user says "4 columns" → use grid-cols-4 for BOTH md: and lg:
+
+Return the COMPLETE VideoGrid class component with the correct number of columns.`,
             },
           ],
           temperature: 0.7,
@@ -191,7 +198,7 @@ function generateMockAICode(query) {
 export class VideoGrid extends React.Component {
   render() {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-3 gap-6">
         {this.props.videos.map((video) => (
           <VideoCard key={video.id} video={video} />
         ))}
@@ -206,7 +213,7 @@ export class VideoGrid extends React.Component {
 export class VideoGrid extends React.Component {
   render() {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-4 gap-4">
         {this.props.videos.map((video) => (
           <VideoCard key={video.id} video={video} />
         ))}
@@ -221,7 +228,7 @@ export class VideoGrid extends React.Component {
 export class VideoGrid extends React.Component {
   render() {
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8">
         {this.props.videos.map((video) => (
           <VideoCard key={video.id} video={video} />
         ))}
