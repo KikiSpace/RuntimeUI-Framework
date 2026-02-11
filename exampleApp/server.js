@@ -18,6 +18,7 @@ app.use(express.json());
 
 /**
  * Generate UI modification code using Claude (Anthropic)
+ * Tries multiple models in order: claude-3-5-sonnet-latest → claude-3-sonnet-latest
  */
 async function generateWithClaude(userQuery) {
   const ANTHROPIC_API_KEY = process.env.VITE_ANTHROPIC_API_KEY;
@@ -26,20 +27,25 @@ async function generateWithClaude(userQuery) {
     throw new Error('Claude API key not configured');
   }
 
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-3-5-sonnet-20241022',
-      max_tokens: 2000,
-      messages: [
-        {
-          role: 'user',
-          content: `You are a React component code generator. Generate ONLY valid React class component code using Tailwind CSS classes.
+  // Try models in order of preference (use "latest" aliases which always work)
+  const models = ['claude-3-5-sonnet-latest', 'claude-3-sonnet-20240229'];
+
+  for (const model of models) {
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': ANTHROPIC_API_KEY,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: model,
+          max_tokens: 2000,
+          messages: [
+            {
+              role: 'user',
+              content: `You are a React component code generator. Generate ONLY valid React class component code using Tailwind CSS classes.
 
 User request: ${userQuery}
 
@@ -60,22 +66,42 @@ export class ComponentName extends React.Component {
     );
   }
 }`,
-        },
-      ],
-    }),
-  });
+            },
+          ],
+        }),
+      });
 
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Claude API error: ${error}`);
+      if (response.ok) {
+        const data = await response.json();
+        console.log(`✓ Claude succeeded with model: ${model}`);
+        return data.content[0].text;
+      }
+
+      // If not ok, try next model
+      const errorData = await response.json();
+      if (errorData.error?.type === 'not_found_error') {
+        console.log(`Model ${model} not found, trying next...`);
+        continue;
+      }
+
+      // For other errors, throw
+      throw new Error(`Claude API error: ${JSON.stringify(errorData)}`);
+    } catch (error) {
+      // If it's the last model, throw the error
+      if (model === models[models.length - 1]) {
+        throw error;
+      }
+      // Otherwise continue to next model
+      console.log(`Model ${model} failed, trying next...`);
+    }
   }
 
-  const data = await response.json();
-  return data.content[0].text;
+  throw new Error('All Claude models failed');
 }
 
 /**
  * Generate UI modification code using OpenAI
+ * Tries multiple models in order: gpt-4o → gpt-4o-mini → gpt-3.5-turbo
  */
 async function generateWithOpenAI(userQuery) {
   const OPENAI_API_KEY = process.env.VITE_OPENAI_API_KEY;
@@ -84,37 +110,61 @@ async function generateWithOpenAI(userQuery) {
     throw new Error('OpenAI API key not configured');
   }
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${OPENAI_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: 'gpt-4',
-      messages: [
-        {
-          role: 'system',
-          content:
-            'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations.',
-        },
-        {
-          role: 'user',
-          content: `Generate React component code for this request: ${userQuery}. The component should be a class component using Tailwind CSS.`,
-        },
-      ],
-      temperature: 0.7,
-      max_tokens: 1000,
-    }),
-  });
+  // Try models in order of preference
+  const models = ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'];
 
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`OpenAI API error: ${error}`);
+  for (const model of models) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
+        },
+        body: JSON.stringify({
+          model: model,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations.',
+            },
+            {
+              role: 'user',
+              content: `Generate React component code for this request: ${userQuery}. The component should be a class component using Tailwind CSS.`,
+            },
+          ],
+          temperature: 0.7,
+          max_tokens: 1000,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log(`✓ OpenAI succeeded with model: ${model}`);
+        return data.choices[0].message.content;
+      }
+
+      // If not ok, try next model
+      const errorData = await response.json();
+      if (errorData.error?.code === 'model_not_found') {
+        console.log(`Model ${model} not available, trying next...`);
+        continue;
+      }
+
+      // For other errors, throw
+      throw new Error(`OpenAI API error: ${JSON.stringify(errorData)}`);
+    } catch (error) {
+      // If it's the last model, throw the error
+      if (model === models[models.length - 1]) {
+        throw error;
+      }
+      // Otherwise continue to next model
+      console.log(`Model ${model} failed, trying next...`);
+    }
   }
 
-  const data = await response.json();
-  return data.choices[0].message.content;
+  throw new Error('All OpenAI models failed');
 }
 
 /**
