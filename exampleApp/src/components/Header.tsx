@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { Protected } from '../runtime-ui-browser';
+import { Protected } from '../runtime-ui';
 
 /**
  * @Protected - Header structure is protected

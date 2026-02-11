@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { AIModifiable } from '../runtime-ui-browser';
+import { AIModifiable } from '../runtime-ui';
 import { VideoCard } from './VideoCard';
 import type { YouTubeVideo } from '../types';
 

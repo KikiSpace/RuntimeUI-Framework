@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { ConstraintsManager, ComponentRegistry } from './runtime-ui-browser';
+import { ConstraintsManager, ComponentRegistry } from './runtime-ui';
 import { BrowserCodeValidator } from './utils/browser-validator';
 import { Header } from './components/Header';
 import { SearchBar } from './components/SearchBar';
