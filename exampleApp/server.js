@@ -52,16 +52,19 @@ User request: ${userQuery}
 Requirements:
 - Return ONLY the component code, no explanations
 - Use React class component syntax
-- Use Tailwind CSS for styling
-- Keep it under 200 lines
+- Use Tailwind CSS for styling (especially grid classes)
+- The main container MUST use grid layout: grid grid-cols-X
+- Keep it simple and focused on the grid container
 - Make sure it's syntactically correct
 
 Example format:
-export class ComponentName extends React.Component {
+export class VideoGrid extends React.Component {
   render() {
     return (
-      <div className="...">
-        {/* component content */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {this.props.videos.map((video) => (
+          <VideoCard key={video.id} video={video} />
+        ))}
       </div>
     );
   }
@@ -127,11 +130,16 @@ async function generateWithOpenAI(userQuery) {
             {
               role: 'system',
               content:
-                'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations.',
+                'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations. Focus on the main grid container layout.',
             },
             {
               role: 'user',
-              content: `Generate React component code for this request: ${userQuery}. The component should be a class component using Tailwind CSS.`,
+              content: `Generate React VideoGrid component for: ${userQuery}
+
+IMPORTANT: The main container must use Tailwind grid classes like:
+<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+Keep it simple and focused on the grid layout. Use class component syntax.`,
             },
           ],
           temperature: 0.7,

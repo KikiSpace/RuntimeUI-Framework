@@ -93,13 +93,24 @@ export class App extends React.Component<{}, AppState> {
 
   /**
    * Extract className from generated code
+   * Looks specifically for grid layout classes
    */
   extractClassNameFromCode = (code: string): string | null => {
-    // Try to extract className from <div className="...">
+    // Try to find className that contains "grid" (for grid layouts)
+    const gridClassMatch = code.match(/className="([^"]*grid[^"]*)"/);
+    if (gridClassMatch && gridClassMatch[1]) {
+      console.log('✓ Found grid className:', gridClassMatch[1]);
+      return gridClassMatch[1];
+    }
+
+    // Fallback: try any className
     const classNameMatch = code.match(/className="([^"]+)"/);
     if (classNameMatch && classNameMatch[1]) {
+      console.log('✓ Found className:', classNameMatch[1]);
       return classNameMatch[1];
     }
+
+    console.log('⚠️ No className found in generated code');
     return null;
   };
 
