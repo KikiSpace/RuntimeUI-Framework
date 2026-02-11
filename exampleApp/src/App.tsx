@@ -4,7 +4,8 @@
  */
 
 import React from 'react';
-import { RuntimeEngine } from 'runtime-ui-framework';
+import { ConstraintsManager, ComponentRegistry } from 'runtime-ui-framework';
+import { BrowserCodeValidator } from './utils/browser-validator';
 import { Header } from './components/Header';
 import { SearchBar } from './components/SearchBar';
 import { VideoGrid } from './components/VideoGrid';
@@ -21,13 +22,17 @@ interface AppState {
 }
 
 export class App extends React.Component<{}, AppState> {
-  private runtimeEngine: RuntimeEngine;
+  private validator: BrowserCodeValidator;
+  private constraints: any;
 
   constructor(props: {}) {
     super(props);
 
-    // Initialize RuntimeUI Engine with constraints
-    this.runtimeEngine = new RuntimeEngine({
+    // Initialize browser-compatible validator
+    this.validator = new BrowserCodeValidator();
+
+    // Set up constraints
+    this.constraints = ConstraintsManager.createConstraints({
       maxTokens: 4000,
       maxComponents: 5,
       maxLinesPerComponent: 300,
@@ -93,26 +98,34 @@ export class App extends React.Component<{}, AppState> {
       const generatedCode = await generateUIModification(userQuery);
       console.log('📝 Generated Code:', generatedCode);
 
-      // Step 2: Validate through RuntimeEngine
-      const validationResult = await this.runtimeEngine.processModification({
-        userQuery,
-        generatedCode,
-      });
+      // Step 2: Validate using browser-compatible validator
+      const validation = this.validator.validate(generatedCode, this.constraints);
 
-      console.log('✓ Validation Result:', validationResult);
+      console.log('✓ Validation Result:', validation);
 
-      if (validationResult.success) {
-        return {
-          success: true,
-          message: `UI updated successfully! ${validationResult.validation.warnings.length > 0 ? '\n\nNote: Some warnings were detected.' : ''}`,
-          warnings: validationResult.validation.warnings,
-        };
+      if (validation.valid) {
+        // Step 3: Test in sandbox (simplified for browser)
+        const sandboxResult = await this.validator.testInSandbox(generatedCode);
+
+        if (sandboxResult.success) {
+          return {
+            success: true,
+            message: `UI updated successfully! ${validation.warnings.length > 0 ? '\n\nNote: ' + validation.warnings.join(', ') : ''}`,
+            warnings: validation.warnings,
+          };
+        } else {
+          return {
+            success: false,
+            message: 'Sandbox test failed',
+            errors: [sandboxResult.error || 'Unknown sandbox error'],
+          };
+        }
       } else {
         return {
           success: false,
           message: 'Cannot apply this modification',
-          errors: validationResult.validation.errors,
-          warnings: validationResult.validation.warnings,
+          errors: validation.errors,
+          warnings: validation.warnings,
         };
       }
     } catch (error) {
