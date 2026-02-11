@@ -1,0 +1,248 @@
+/**
+ * Backend API Server for RuntimeUI Example App
+ * Handles AI API calls to avoid CORS issues
+ */
+
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const app = express();
+const PORT = 3001;
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+/**
+ * Generate UI modification code using Claude (Anthropic)
+ */
+async function generateWithClaude(userQuery) {
+  const ANTHROPIC_API_KEY = process.env.VITE_ANTHROPIC_API_KEY;
+
+  if (!ANTHROPIC_API_KEY || ANTHROPIC_API_KEY === 'your_anthropic_api_key_here') {
+    throw new Error('Claude API key not configured');
+  }
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': ANTHROPIC_API_KEY,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model: 'claude-3-5-sonnet-20241022',
+      max_tokens: 2000,
+      messages: [
+        {
+          role: 'user',
+          content: `You are a React component code generator. Generate ONLY valid React class component code using Tailwind CSS classes.
+
+User request: ${userQuery}
+
+Requirements:
+- Return ONLY the component code, no explanations
+- Use React class component syntax
+- Use Tailwind CSS for styling
+- Keep it under 200 lines
+- Make sure it's syntactically correct
+
+Example format:
+export class ComponentName extends React.Component {
+  render() {
+    return (
+      <div className="...">
+        {/* component content */}
+      </div>
+    );
+  }
+}`,
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Claude API error: ${error}`);
+  }
+
+  const data = await response.json();
+  return data.content[0].text;
+}
+
+/**
+ * Generate UI modification code using OpenAI
+ */
+async function generateWithOpenAI(userQuery) {
+  const OPENAI_API_KEY = process.env.VITE_OPENAI_API_KEY;
+
+  if (!OPENAI_API_KEY || OPENAI_API_KEY === 'your_openai_api_key_here') {
+    throw new Error('OpenAI API key not configured');
+  }
+
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'gpt-4',
+      messages: [
+        {
+          role: 'system',
+          content:
+            'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations.',
+        },
+        {
+          role: 'user',
+          content: `Generate React component code for this request: ${userQuery}. The component should be a class component using Tailwind CSS.`,
+        },
+      ],
+      temperature: 0.7,
+      max_tokens: 1000,
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`OpenAI API error: ${error}`);
+  }
+
+  const data = await response.json();
+  return data.choices[0].message.content;
+}
+
+/**
+ * Mock AI responses for when OpenAI API is not available
+ */
+function generateMockAICode(query) {
+  const lowerQuery = query.toLowerCase();
+
+  // Grid layout changes
+  if (lowerQuery.includes('3 column') || lowerQuery.includes('three column')) {
+    return `// Updated VideoGrid to show 3 columns
+export class VideoGrid extends React.Component {
+  render() {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {this.props.videos.map((video) => (
+          <VideoCard key={video.id} video={video} />
+        ))}
+      </div>
+    );
+  }
+}`;
+  }
+
+  if (lowerQuery.includes('4 column') || lowerQuery.includes('four column')) {
+    return `// Updated VideoGrid to show 4 columns
+export class VideoGrid extends React.Component {
+  render() {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {this.props.videos.map((video) => (
+          <VideoCard key={video.id} video={video} />
+        ))}
+      </div>
+    );
+  }
+}`;
+  }
+
+  if (lowerQuery.includes('2 column') || lowerQuery.includes('two column')) {
+    return `// Updated VideoGrid to show 2 columns
+export class VideoGrid extends React.Component {
+  render() {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {this.props.videos.map((video) => (
+          <VideoCard key={video.id} video={video} />
+        ))}
+      </div>
+    );
+  }
+}`;
+  }
+
+  // Default response
+  return `// Updated VideoGrid with custom styling
+export class VideoGrid extends React.Component {
+  render() {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-4">
+        {this.props.videos.map((video) => (
+          <VideoCard key={video.id} video={video} />
+        ))}
+      </div>
+    );
+  }
+}`;
+}
+
+/**
+ * API Endpoint: Generate UI modification
+ */
+app.post('/api/generate', async (req, res) => {
+  try {
+    const { query } = req.body;
+
+    if (!query) {
+      return res.status(400).json({ error: 'Query is required' });
+    }
+
+    console.log('🤖 Received query:', query);
+
+    let generatedCode;
+    let aiProvider = 'mock';
+
+    // Try Claude first (recommended)
+    try {
+      console.log('Trying Claude API...');
+      generatedCode = await generateWithClaude(query);
+      aiProvider = 'claude';
+      console.log('✓ Claude API succeeded');
+    } catch (claudeError) {
+      console.log('Claude failed:', claudeError.message);
+
+      // Try OpenAI as fallback
+      try {
+        console.log('Trying OpenAI API...');
+        generatedCode = await generateWithOpenAI(query);
+        aiProvider = 'openai';
+        console.log('✓ OpenAI API succeeded');
+      } catch (openaiError) {
+        console.log('OpenAI failed:', openaiError.message);
+
+        // Use mock responses
+        console.log('Using mock responses...');
+        generatedCode = generateMockAICode(query);
+        aiProvider = 'mock';
+      }
+    }
+
+    res.json({
+      code: generatedCode,
+      aiProvider,
+    });
+  } catch (error) {
+    console.error('Error generating code:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+/**
+ * Health check endpoint
+ */
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.listen(PORT, () => {
+  console.log(`\n🚀 RuntimeUI Backend Server running on http://localhost:${PORT}`);
+  console.log(`📡 API endpoint: http://localhost:${PORT}/api/generate\n`);
+});

@@ -42,11 +42,23 @@ cp .env.example .env
 
 ### Run the App
 
+**IMPORTANT:** The app requires both frontend and backend servers:
+
 ```bash
+# Option 1: Run both together (recommended)
+npm run dev:all
+
+# Option 2: Run separately in two terminals
+# Terminal 1:
+npm run server
+
+# Terminal 2:
 npm run dev
 ```
 
 Open http://localhost:5173 in your browser!
+
+**Why backend?** Avoids CORS issues when calling Claude/OpenAI APIs. See [RUNNING.md](./RUNNING.md) for details.
 
 **Note:** The app works perfectly with **mock data** - no API keys required! It includes:
 - 6 sample videos

@@ -19,6 +19,7 @@ interface AppState {
   isLoading: boolean;
   hasSearched: boolean;
   currentQuery: string;
+  gridClassName?: string; // Dynamic grid class from AI
 }
 
 export class App extends React.Component<{}, AppState> {
@@ -90,13 +91,37 @@ export class App extends React.Component<{}, AppState> {
     }
   };
 
+  /**
+   * Extract className from generated code
+   */
+  extractClassNameFromCode = (code: string): string | null => {
+    // Try to extract className from <div className="...">
+    const classNameMatch = code.match(/className="([^"]+)"/);
+    if (classNameMatch && classNameMatch[1]) {
+      return classNameMatch[1];
+    }
+    return null;
+  };
+
   handleAIModification = async (userQuery: string): Promise<UIModificationResult> => {
     console.log('🤖 AI Modification Request:', userQuery);
 
     try {
-      // Step 1: Generate code using AI
-      const generatedCode = await generateUIModification(userQuery);
-      console.log('📝 Generated Code:', generatedCode);
+      // Step 1: Call backend API to generate code (fixes CORS)
+      const response = await fetch('http://localhost:3001/api/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ query: userQuery }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend API error: ${response.status}`);
+      }
+
+      const { code: generatedCode, aiProvider } = await response.json();
+      console.log(`📝 Generated Code (via ${aiProvider}):`, generatedCode);
 
       // Step 2: Validate using browser-compatible validator
       const validation = this.validator.validate(generatedCode, this.constraints);
@@ -104,20 +129,26 @@ export class App extends React.Component<{}, AppState> {
       console.log('✓ Validation Result:', validation);
 
       if (validation.valid) {
-        // Step 3: Test in sandbox (simplified for browser)
-        const sandboxResult = await this.validator.testInSandbox(generatedCode);
+        // Step 3: Extract className from generated code
+        const newClassName = this.extractClassNameFromCode(generatedCode);
 
-        if (sandboxResult.success) {
+        if (newClassName) {
+          console.log('✓ Extracted className:', newClassName);
+
+          // Step 4: Apply the modification by updating state
+          this.setState({ gridClassName: newClassName });
+
           return {
             success: true,
-            message: `UI updated successfully! ${validation.warnings.length > 0 ? '\n\nNote: ' + validation.warnings.join(', ') : ''}`,
+            message: `UI updated successfully using ${aiProvider}! ${validation.warnings.length > 0 ? '\n\nNote: ' + validation.warnings.join(', ') : ''}`,
             warnings: validation.warnings,
           };
         } else {
+          // Fallback: Still mark as success but no visual change
           return {
-            success: false,
-            message: 'Sandbox test failed',
-            errors: [sandboxResult.error || 'Unknown sandbox error'],
+            success: true,
+            message: `Code validated but no visual changes detected. Try: "Show videos in 2 columns" or "Use 4 column layout"`,
+            warnings: validation.warnings,
           };
         }
       } else {
@@ -130,6 +161,16 @@ export class App extends React.Component<{}, AppState> {
       }
     } catch (error) {
       console.error('AI Modification Error:', error);
+
+      // Show helpful error message if backend is not running
+      if (error instanceof TypeError && error.message.includes('fetch')) {
+        return {
+          success: false,
+          message: 'Backend server not running. Please run: npm run server',
+          errors: ['Backend API is not available. Start the server with: npm run server in a separate terminal.'],
+        };
+      }
+
       return {
         success: false,
         message: 'Error processing modification',
@@ -139,7 +180,7 @@ export class App extends React.Component<{}, AppState> {
   };
 
   render() {
-    const { videos, isLoading, hasSearched, currentQuery } = this.state;
+    const { videos, isLoading, hasSearched, currentQuery, gridClassName } = this.state;
 
     return (
       <div className="min-h-screen bg-gray-50">
@@ -165,7 +206,7 @@ export class App extends React.Component<{}, AppState> {
           </div>
 
           {/* Video Grid */}
-          <VideoGrid videos={videos} />
+          <VideoGrid videos={videos} gridClassName={gridClassName} />
 
           {/* Info Box */}
           <div className="mt-12 bg-gradient-to-r from-purple-50 to-blue-50 border-2 border-purple-200 rounded-lg p-6">

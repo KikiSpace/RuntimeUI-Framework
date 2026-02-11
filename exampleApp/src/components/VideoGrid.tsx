@@ -11,6 +11,7 @@ import type { YouTubeVideo } from '../types';
 interface VideoGridProps {
   videos: YouTubeVideo[];
   onVideoClick?: (video: YouTubeVideo) => void;
+  gridClassName?: string; // Dynamic grid class from AI
 }
 
 /**
@@ -29,7 +30,7 @@ interface VideoGridProps {
 })
 export class VideoGrid extends React.Component<VideoGridProps> {
   render() {
-    const { videos, onVideoClick } = this.props;
+    const { videos, onVideoClick, gridClassName } = this.props;
 
     if (videos.length === 0) {
       return (
@@ -39,8 +40,11 @@ export class VideoGrid extends React.Component<VideoGridProps> {
       );
     }
 
+    // Use dynamic grid class if provided by AI, otherwise use default
+    const gridClass = gridClassName || 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6';
+
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
+      <div className={gridClass}>
         {videos.map((video) => (
           <VideoCard key={video.id} video={video} onClick={onVideoClick} />
         ))}
