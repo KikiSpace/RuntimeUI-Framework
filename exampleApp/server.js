@@ -76,8 +76,10 @@ export class VideoGrid extends React.Component {
 
       if (response.ok) {
         const data = await response.json();
+        const generatedCode = data.content[0].text;
         console.log(`✓ Claude succeeded with model: ${model}`);
-        return data.content[0].text;
+        console.log('📝 Generated code preview:', generatedCode.substring(0, 300) + '...');
+        return generatedCode;
       }
 
       // If not ok, try next model
@@ -149,8 +151,10 @@ Keep it simple and focused on the grid layout. Use class component syntax.`,
 
       if (response.ok) {
         const data = await response.json();
+        const generatedCode = data.choices[0].message.content;
         console.log(`✓ OpenAI succeeded with model: ${model}`);
-        return data.choices[0].message.content;
+        console.log('📝 Generated code preview:', generatedCode.substring(0, 300) + '...');
+        return generatedCode;
       }
 
       // If not ok, try next model
@@ -282,6 +286,12 @@ app.post('/api/generate', async (req, res) => {
         aiProvider = 'mock';
       }
     }
+
+    console.log('\n' + '='.repeat(60));
+    console.log('FULL GENERATED CODE:');
+    console.log('='.repeat(60));
+    console.log(generatedCode);
+    console.log('='.repeat(60) + '\n');
 
     res.json({
       code: generatedCode,

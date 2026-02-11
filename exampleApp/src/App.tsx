@@ -141,13 +141,22 @@ export class App extends React.Component<{}, AppState> {
 
       if (validation.valid) {
         // Step 3: Extract className from generated code
+        console.log('\n' + '='.repeat(60));
+        console.log('GENERATED CODE RECEIVED:');
+        console.log('='.repeat(60));
+        console.log(generatedCode);
+        console.log('='.repeat(60) + '\n');
+
         const newClassName = this.extractClassNameFromCode(generatedCode);
 
         if (newClassName) {
           console.log('✓ Extracted className:', newClassName);
+          console.log('Current gridClassName:', this.state.gridClassName);
 
           // Step 4: Apply the modification by updating state
-          this.setState({ gridClassName: newClassName });
+          this.setState({ gridClassName: newClassName }, () => {
+            console.log('✓ State updated! New gridClassName:', this.state.gridClassName);
+          });
 
           return {
             success: true,
@@ -156,6 +165,7 @@ export class App extends React.Component<{}, AppState> {
           };
         } else {
           // Fallback: Still mark as success but no visual change
+          console.warn('⚠️ No className extracted from generated code!');
           return {
             success: true,
             message: `Code validated but no visual changes detected. Try: "Show videos in 2 columns" or "Use 4 column layout"`,
