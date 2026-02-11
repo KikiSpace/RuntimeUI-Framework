@@ -15,10 +15,20 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
+      // Use only specific exports, not the full framework
       'runtime-ui-framework': path.resolve(__dirname, '../src/index.ts'),
     },
   },
   optimizeDeps: {
-    exclude: ['runtime-ui-framework'],
+    exclude: [
+      'runtime-ui-framework',
+      '@typescript-eslint/parser',
+      '@typescript-eslint/typescript-estree',
+    ],
+  },
+  build: {
+    commonjsOptions: {
+      exclude: ['@typescript-eslint/parser'],
+    },
   },
 });

@@ -3,8 +3,8 @@
  * Simplified version that doesn't require Node.js dependencies
  */
 
-import { ComponentRegistry } from 'runtime-ui-framework';
-import type { AIGenerationConstraints, ValidationResult } from 'runtime-ui-framework';
+import { ComponentRegistry } from '../runtime-ui-browser';
+import type { AIGenerationConstraints, ValidationResult } from '../runtime-ui-browser';
 
 export class BrowserCodeValidator {
   private registry = ComponentRegistry.getInstance();
