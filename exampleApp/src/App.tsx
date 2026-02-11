@@ -6,6 +6,7 @@
 import React from 'react';
 import { ConstraintsManager, ComponentRegistry } from './runtime-ui';
 import { BrowserCodeValidator } from './utils/browser-validator';
+import { executeComponentCode, DynamicComponentRegistry } from './utils/dynamic-component';
 import { Header } from './components/Header';
 import { SearchBar } from './components/SearchBar';
 import { VideoGrid } from './components/VideoGrid';
@@ -20,6 +21,8 @@ interface AppState {
   hasSearched: boolean;
   currentQuery: string;
   gridClassName?: string; // Dynamic grid class from AI
+  dynamicComponents: Map<string, React.ComponentType<any>>; // Dynamic components from AI
+  componentCounter: number; // Counter for unique component IDs
 }
 
 export class App extends React.Component<{}, AppState> {
@@ -52,6 +55,8 @@ export class App extends React.Component<{}, AppState> {
       isLoading: false,
       hasSearched: false,
       currentQuery: '',
+      dynamicComponents: new Map(),
+      componentCounter: 0,
     };
   }
 
@@ -131,8 +136,8 @@ export class App extends React.Component<{}, AppState> {
         throw new Error(`Backend API error: ${response.status}`);
       }
 
-      const { code: generatedCode, aiProvider } = await response.json();
-      console.log(`📝 Generated Code (via ${aiProvider}):`, generatedCode);
+      const { code: generatedCode, aiProvider, requestType } = await response.json();
+      console.log(`📝 Generated Code (via ${aiProvider}, type: ${requestType}):`, generatedCode);
 
       // Step 2: Validate using browser-compatible validator
       const validation = this.validator.validate(generatedCode, this.constraints);
@@ -140,37 +145,68 @@ export class App extends React.Component<{}, AppState> {
       console.log('✓ Validation Result:', validation);
 
       if (validation.valid) {
-        // Step 3: Extract className from generated code
         console.log('\n' + '='.repeat(60));
         console.log('GENERATED CODE RECEIVED:');
         console.log('='.repeat(60));
         console.log(generatedCode);
         console.log('='.repeat(60) + '\n');
 
-        const newClassName = this.extractClassNameFromCode(generatedCode);
+        // Handle different request types
+        if (requestType === 'new_component') {
+          // Step 3a: Execute and render new component
+          const result = executeComponentCode(generatedCode);
 
-        if (newClassName) {
-          console.log('✓ Extracted className:', newClassName);
-          console.log('Current gridClassName:', this.state.gridClassName);
+          if (result.success && result.component) {
+            const componentId = `dynamic_${this.state.componentCounter}`;
+            const newComponents = new Map(this.state.dynamicComponents);
+            newComponents.set(componentId, result.component);
 
-          // Step 4: Apply the modification by updating state
-          this.setState({ gridClassName: newClassName }, () => {
-            console.log('✓ State updated! New gridClassName:', this.state.gridClassName);
-          });
+            this.setState({
+              dynamicComponents: newComponents,
+              componentCounter: this.state.componentCounter + 1,
+            }, () => {
+              console.log(`✓ Dynamic component added: ${componentId}`);
+            });
 
-          return {
-            success: true,
-            message: `UI updated successfully using ${aiProvider}! ${validation.warnings.length > 0 ? '\n\nNote: ' + validation.warnings.join(', ') : ''}`,
-            warnings: validation.warnings,
-          };
+            return {
+              success: true,
+              message: `New component added successfully using ${aiProvider}!`,
+              warnings: validation.warnings,
+            };
+          } else {
+            return {
+              success: false,
+              message: 'Failed to execute component',
+              errors: [result.error || 'Unknown error'],
+            };
+          }
         } else {
-          // Fallback: Still mark as success but no visual change
-          console.warn('⚠️ No className extracted from generated code!');
-          return {
-            success: true,
-            message: `Code validated but no visual changes detected. Try: "Show videos in 2 columns" or "Use 4 column layout"`,
-            warnings: validation.warnings,
-          };
+          // Step 3b: Extract className for grid modification
+          const newClassName = this.extractClassNameFromCode(generatedCode);
+
+          if (newClassName) {
+            console.log('✓ Extracted className:', newClassName);
+            console.log('Current gridClassName:', this.state.gridClassName);
+
+            // Step 4: Apply the modification by updating state
+            this.setState({ gridClassName: newClassName }, () => {
+              console.log('✓ State updated! New gridClassName:', this.state.gridClassName);
+            });
+
+            return {
+              success: true,
+              message: `UI updated successfully using ${aiProvider}! ${validation.warnings.length > 0 ? '\n\nNote: ' + validation.warnings.join(', ') : ''}`,
+              warnings: validation.warnings,
+            };
+          } else {
+            // Fallback: Still mark as success but no visual change
+            console.warn('⚠️ No className extracted from generated code!');
+            return {
+              success: true,
+              message: `Code validated but no visual changes detected. Try: "Show videos in 2 columns" or "Use 4 column layout"`,
+              warnings: validation.warnings,
+            };
+          }
         }
       } else {
         return {
@@ -201,11 +237,16 @@ export class App extends React.Component<{}, AppState> {
   };
 
   render() {
-    const { videos, isLoading, hasSearched, currentQuery, gridClassName } = this.state;
+    const { videos, isLoading, hasSearched, currentQuery, gridClassName, dynamicComponents } = this.state;
 
     return (
       <div className="min-h-screen bg-gray-50">
         <Header />
+
+        {/* Render Dynamic Components */}
+        {Array.from(dynamicComponents.entries()).map(([id, Component]) => (
+          <Component key={id} />
+        ))}
 
         <main className="container mx-auto px-6 py-8">
           {/* Search Section */}

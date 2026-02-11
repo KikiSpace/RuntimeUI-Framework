@@ -17,35 +17,35 @@ app.use(cors());
 app.use(express.json());
 
 /**
- * Generate UI modification code using Claude (Anthropic)
- * Tries multiple models in order: claude-3-5-sonnet-latest → claude-3-sonnet-latest
+ * Detect if the request is for grid modification or a new component
  */
-async function generateWithClaude(userQuery) {
-  const ANTHROPIC_API_KEY = process.env.VITE_ANTHROPIC_API_KEY;
+function detectRequestType(query) {
+  const lowerQuery = query.toLowerCase();
 
-  if (!ANTHROPIC_API_KEY || ANTHROPIC_API_KEY === 'your_anthropic_api_key_here') {
-    throw new Error('Claude API key not configured');
+  // Grid modification keywords
+  const gridKeywords = ['column', 'grid', 'layout', 'row', 'compact', 'spacing', 'gap'];
+  const isGridModification = gridKeywords.some(keyword => lowerQuery.includes(keyword));
+
+  // New component keywords
+  const newComponentKeywords = ['timer', 'counter', 'clock', 'button', 'add', 'create'];
+  const isNewComponent = newComponentKeywords.some(keyword => lowerQuery.includes(keyword));
+
+  if (isGridModification && !isNewComponent) {
+    return 'grid_modification';
+  } else if (isNewComponent) {
+    return 'new_component';
   }
 
-  // Try models in order of preference (use "latest" aliases which always work)
-  const models = ['claude-3-5-sonnet-latest', 'claude-3-sonnet-20240229'];
+  // Default to grid modification for ambiguous cases
+  return 'grid_modification';
+}
 
-  for (const model of models) {
-    try {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': ANTHROPIC_API_KEY,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: model,
-          max_tokens: 2000,
-          messages: [
-            {
-              role: 'user',
-              content: `User wants: "${userQuery}"
+/**
+ * Generate prompts based on request type
+ */
+function generatePromptForType(query, requestType) {
+  if (requestType === 'grid_modification') {
+    return `User wants: "${query}"
 
 Generate ONLY this pattern - replace X with the number of columns the user requested:
 
@@ -69,7 +69,81 @@ export class VideoGrid extends React.Component {
   }
 }
 
-Replace X with the correct number!`,
+Replace X with the correct number!`;
+  } else {
+    // New component
+    return `User wants: "${query}"
+
+Generate a STANDALONE React class component for this request.
+
+Requirements:
+- Use React.Component class syntax
+- Include useState or state management if needed (use this.state and this.setState)
+- Use Tailwind CSS for styling
+- Make it self-contained and ready to render
+- Component should be named based on its purpose (Timer, Counter, etc.)
+- Return ONLY the component code, no explanations
+
+Example structure:
+export class Timer extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { time: 0 };
+  }
+
+  componentDidMount() {
+    // Setup logic
+  }
+
+  componentWillUnmount() {
+    // Cleanup logic
+  }
+
+  render() {
+    return (
+      <div className="...">
+        {/* Component JSX */}
+      </div>
+    );
+  }
+}
+
+Generate the component now!`;
+  }
+}
+
+/**
+ * Generate UI modification code using Claude (Anthropic)
+ * Tries multiple models in order: claude-3-5-sonnet-latest → claude-3-sonnet-latest
+ */
+async function generateWithClaude(userQuery, requestType) {
+  const ANTHROPIC_API_KEY = process.env.VITE_ANTHROPIC_API_KEY;
+
+  if (!ANTHROPIC_API_KEY || ANTHROPIC_API_KEY === 'your_anthropic_api_key_here') {
+    throw new Error('Claude API key not configured');
+  }
+
+  const prompt = generatePromptForType(userQuery, requestType);
+
+  // Try models in order of preference (use "latest" aliases which always work)
+  const models = ['claude-3-5-sonnet-latest', 'claude-3-sonnet-20240229'];
+
+  for (const model of models) {
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': ANTHROPIC_API_KEY,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: model,
+          max_tokens: 2000,
+          messages: [
+            {
+              role: 'user',
+              content: prompt,
             },
           ],
         }),
@@ -109,12 +183,14 @@ Replace X with the correct number!`,
  * Generate UI modification code using OpenAI
  * Tries multiple models in order: gpt-4o → gpt-4o-mini → gpt-3.5-turbo
  */
-async function generateWithOpenAI(userQuery) {
+async function generateWithOpenAI(userQuery, requestType) {
   const OPENAI_API_KEY = process.env.VITE_OPENAI_API_KEY;
 
   if (!OPENAI_API_KEY || OPENAI_API_KEY === 'your_openai_api_key_here') {
     throw new Error('OpenAI API key not configured');
   }
+
+  const prompt = generatePromptForType(userQuery, requestType);
 
   // Try models in order of preference
   const models = ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'];
@@ -133,22 +209,11 @@ async function generateWithOpenAI(userQuery) {
             {
               role: 'system',
               content:
-                'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations. Focus on the main grid container layout.',
+                'You are a React component code generator. Generate only valid React component code using Tailwind CSS classes. Return only the component code, no explanations.',
             },
             {
               role: 'user',
-              content: `User wants: "${userQuery}"
-
-Generate ONLY this pattern - replace X with the number of columns the user requested:
-
-<div className="grid grid-cols-1 md:grid-cols-X lg:grid-cols-X gap-6">
-
-CRITICAL:
-- If user says "2 columns" → use grid-cols-2 for BOTH md: and lg:
-- If user says "3 columns" → use grid-cols-3 for BOTH md: and lg:
-- If user says "4 columns" → use grid-cols-4 for BOTH md: and lg:
-
-Return the COMPLETE VideoGrid class component with the correct number of columns.`,
+              content: prompt,
             },
           ],
           temperature: 0.7,
@@ -187,10 +252,88 @@ Return the COMPLETE VideoGrid class component with the correct number of columns
 }
 
 /**
- * Mock AI responses for when OpenAI API is not available
+ * Mock AI responses for when AI API is not available
  */
-function generateMockAICode(query) {
+function generateMockAICode(query, requestType) {
   const lowerQuery = query.toLowerCase();
+
+  // Handle new component requests
+  if (requestType === 'new_component') {
+    if (lowerQuery.includes('timer')) {
+      return `// Timer component to track time spent on site
+export class Timer extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { seconds: 0 };
+    this.interval = null;
+  }
+
+  componentDidMount() {
+    this.interval = setInterval(() => {
+      this.setState({ seconds: this.state.seconds + 1 });
+    }, 1000);
+  }
+
+  componentWillUnmount() {
+    if (this.interval) {
+      clearInterval(this.interval);
+    }
+  }
+
+  formatTime(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    return \`\${hours.toString().padStart(2, '0')}:\${minutes.toString().padStart(2, '0')}:\${secs.toString().padStart(2, '0')}\`;
+  }
+
+  render() {
+    return (
+      <div className="fixed top-4 right-4 bg-gradient-to-r from-purple-600 to-blue-600 text-white px-6 py-3 rounded-lg shadow-lg">
+        <div className="text-sm font-semibold mb-1">Time on Site</div>
+        <div className="text-2xl font-bold font-mono">{this.formatTime(this.state.seconds)}</div>
+      </div>
+    );
+  }
+}`;
+    }
+
+    if (lowerQuery.includes('counter')) {
+      return `// Counter component
+export class Counter extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { count: 0 };
+  }
+
+  render() {
+    return (
+      <div className="fixed bottom-4 left-4 bg-white border-2 border-gray-300 px-6 py-4 rounded-lg shadow-lg">
+        <div className="text-gray-700 text-lg font-semibold mb-2">Counter</div>
+        <div className="text-4xl font-bold text-blue-600 mb-3">{this.state.count}</div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => this.setState({ count: this.state.count + 1 })}
+            className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+            +
+          </button>
+          <button
+            onClick={() => this.setState({ count: this.state.count - 1 })}
+            className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600">
+            -
+          </button>
+          <button
+            onClick={() => this.setState({ count: 0 })}
+            className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
+            Reset
+          </button>
+        </div>
+      </div>
+    );
+  }
+}`;
+    }
+  }
 
   // Grid layout changes
   if (lowerQuery.includes('3 column') || lowerQuery.includes('three column')) {
@@ -266,13 +409,17 @@ app.post('/api/generate', async (req, res) => {
 
     console.log('🤖 Received query:', query);
 
+    // Detect request type
+    const requestType = detectRequestType(query);
+    console.log(`📋 Request type: ${requestType}`);
+
     let generatedCode;
     let aiProvider = 'mock';
 
     // Try Claude first (recommended)
     try {
       console.log('Trying Claude API...');
-      generatedCode = await generateWithClaude(query);
+      generatedCode = await generateWithClaude(query, requestType);
       aiProvider = 'claude';
       console.log('✓ Claude API succeeded');
     } catch (claudeError) {
@@ -281,7 +428,7 @@ app.post('/api/generate', async (req, res) => {
       // Try OpenAI as fallback
       try {
         console.log('Trying OpenAI API...');
-        generatedCode = await generateWithOpenAI(query);
+        generatedCode = await generateWithOpenAI(query, requestType);
         aiProvider = 'openai';
         console.log('✓ OpenAI API succeeded');
       } catch (openaiError) {
@@ -289,7 +436,7 @@ app.post('/api/generate', async (req, res) => {
 
         // Use mock responses
         console.log('Using mock responses...');
-        generatedCode = generateMockAICode(query);
+        generatedCode = generateMockAICode(query, requestType);
         aiProvider = 'mock';
       }
     }
@@ -303,6 +450,7 @@ app.post('/api/generate', async (req, res) => {
     res.json({
       code: generatedCode,
       aiProvider,
+      requestType,
     });
   } catch (error) {
     console.error('Error generating code:', error);
