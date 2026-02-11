@@ -4,6 +4,8 @@
  */
 
 import React from 'react';
+// @ts-ignore - Babel standalone doesn't have types
+import * as Babel from '@babel/standalone';
 
 export interface DynamicComponentResult {
   success: boolean;
@@ -11,9 +13,6 @@ export interface DynamicComponentResult {
   error?: string;
 }
 
-/**
- * Execute AI-generated component code and return a React component
- */
 export function executeComponentCode(code: string): DynamicComponentResult {
   try {
     // Remove code fences if present
@@ -30,8 +29,6 @@ export function executeComponentCode(code: string): DynamicComponentResult {
     cleanCode = cleanCode.replace(/export\s+(default\s+)?class/g, 'class');
     cleanCode = cleanCode.replace(/export\s+(default\s+)?/g, '');
 
-    console.log('Cleaned code:', cleanCode.substring(0, 200) + '...');
-
     // Extract component name from class definition
     const classMatch = cleanCode.match(/class\s+(\w+)\s+extends/);
     const componentName = classMatch ? classMatch[1] : null;
@@ -45,15 +42,21 @@ export function executeComponentCode(code: string): DynamicComponentResult {
 
     console.log('Found component:', componentName);
 
+    // Use Babel to transpile JSX to plain JavaScript
+    const transpiled = Babel.transform(cleanCode, {
+      presets: ['react'],
+      filename: 'dynamic-component.jsx',
+    });
+
+    const transpiledCode = transpiled.code;
+    console.log('Transpiled code:', transpiledCode.substring(0, 300) + '...');
+
     // Create a safe execution context
     // We'll use Function constructor instead of eval for better scoping
     const componentFactory = new Function(
       'React',
-      'useState',
-      'useEffect',
-      'Component',
       `
-      ${cleanCode}
+      ${transpiledCode}
 
       // Return the component by name
       return ${componentName};
@@ -61,12 +64,7 @@ export function executeComponentCode(code: string): DynamicComponentResult {
     );
 
     // Execute with React context
-    const ComponentClass = componentFactory(
-      React,
-      React.useState,
-      React.useEffect,
-      React.Component
-    );
+    const ComponentClass = componentFactory(React);
 
     if (!ComponentClass) {
       return {
